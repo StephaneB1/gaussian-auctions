@@ -1,0 +1,17 @@
+# Build output & deps
+**/dist/
+node_modules/
+coverage/
+
+# Lockfiles & generated
+package-lock.json
+
+# Vendored / generated content (not source)
+content/
+internal/
+.realesrgan/
+.rembg-venv/
+
+# Docs & license — leave prose/formatting untouched
+*.md
+LICENSE

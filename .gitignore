@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.idea
+.vscode/
+# Claude Code: personal/local settings only — shared .claude/ config stays committable
+.claude/settings.local.json
+*.log
+.env
+.env.local
+.DS_Store
+coverage/
+.dynamodb/
+*.tsbuildinfo
+content/
+.rembg-venv/
+.realesrgan/
+internal/

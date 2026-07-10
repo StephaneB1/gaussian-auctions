@@ -1,0 +1,43 @@
+# Local development dependencies. The app itself runs via `npm run dev`
+# (server + Vite) against this DynamoDB Local instance.
+#
+#   docker compose up -d      # start DynamoDB Local
+#   npm run seed              # create table + load seed data
+#   npm run dev               # run the game
+#
+# To run the full production container locally instead, use the `app` profile:
+#   docker compose --profile app up --build
+
+services:
+  dynamodb:
+    image: amazon/dynamodb-local:2.5.2
+    container_name: nga-dynamodb
+    command: ["-jar", "DynamoDBLocal.jar", "-inMemory", "-sharedDb"]
+    ports:
+      - "8000:8000"
+
+  app:
+    profiles: ["app"]
+    build: .
+    container_name: nga-app
+    ports:
+      - "8090:8090"
+    environment:
+      - PORT=8090
+      - TABLE_NAME=neptunian-gaussian-auctions
+      - AWS_REGION=us-east-1
+      - DYNAMODB_ENDPOINT=http://dynamodb:8000
+      - AWS_ACCESS_KEY_ID=local
+      - AWS_SECRET_ACCESS_KEY=local
+      - SESSION_SECRET=dev-session-secret-change-me
+      - ROLLOVER_SECRET=dev-rollover-secret-change-me
+      - IP_SALT=dev-ip-salt-change-me
+      - CURRENCY_SYMBOL=$$
+      - BRAND_NAME=The Neptunian Gaussian Auctions
+      - SHARE_TAG=TNGA
+      - PUBLIC_URL=http://localhost:8090
+      - SLATE_URL=https://slatesource.com/s/neptunian-gaussian-auctions
+    # The server retries the DynamoDB connection on boot (see ensureTable), so a
+    # plain dependency is enough — no healthcheck needed.
+    depends_on:
+      - dynamodb

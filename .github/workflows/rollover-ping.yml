@@ -1,0 +1,29 @@
+name: rollover-ping
+
+# Backup trigger so the daily rollover happens even on zero-traffic days.
+# The lazy middleware already rolls over on any request; this guarantees it at
+# 12:05 UTC (a few minutes after the 12:00 UTC boundary) regardless of traffic.
+
+on:
+  schedule:
+    - cron: "5 12 * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger rollover
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          ROLLOVER_SECRET: ${{ secrets.ROLLOVER_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$ROLLOVER_SECRET" ]; then
+            echo "APP_URL / ROLLOVER_SECRET secrets not set" >&2
+            exit 1
+          fi
+          code=$(curl -s -o /tmp/out.json -w "%{http_code}" \
+            -X POST "$APP_URL/internal/rollover" \
+            -H "X-Rollover-Secret: $ROLLOVER_SECRET")
+          echo "HTTP $code"; cat /tmp/out.json || true
+          [ "$code" = "200" ]
