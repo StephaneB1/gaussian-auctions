@@ -3,7 +3,6 @@ import { bidAmountSchema, type CurrentAuctionResponse } from "@nga/shared";
 import { api, ApiError } from "../api.js";
 import { LotCard } from "../components/LotCard.js";
 import { Countdown } from "../components/Countdown.js";
-import { GoogleButton } from "../components/SignIn.js";
 import { formatBidInput, parseBidAmount } from "../lib/format.js";
 import { getGuess, setGuess } from "../lib/localGuess.js";
 import { useStore } from "../store.js";
@@ -86,7 +85,6 @@ export function TodayPage() {
               ? "Playing as a guest. Your guess is saved on this device only. Sign in to bid for real and climb the standings."
               : "Playing as a guest. Sign in so your bid counts toward the crowd price."}
           </span>
-          <GoogleButton />
         </div>
       )}
     </div>
