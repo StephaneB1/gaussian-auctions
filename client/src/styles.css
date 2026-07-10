@@ -1938,8 +1938,17 @@ main {
     align-items: flex-start;
     gap: 14px;
   }
+  /* Icons left, sign-in/profile right; the brand above is the home link. */
   .nav {
     gap: 16px;
+    width: 100%;
+  }
+  .nav .nav-home {
+    display: none;
+  }
+  .nav .signin-wrap,
+  .nav .me-chip {
+    margin-left: auto;
   }
 }
 @media (max-width: 520px) {

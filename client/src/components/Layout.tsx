@@ -47,10 +47,13 @@ export function Layout({ children }: { children: ReactNode }) {
             </span>
           </NavLink>
           <nav className="nav">
+            {/* Hidden on mobile — the brand is the home link there. */}
             <NavLink
               to="/"
               end
-              className={({ isActive }: NavLinkRenderProps) => (isActive ? "active" : "")}
+              className={({ isActive }: NavLinkRenderProps) =>
+                isActive ? "nav-home active" : "nav-home"
+              }
             >
               Today's Sale
             </NavLink>
@@ -75,17 +78,6 @@ export function Layout({ children }: { children: ReactNode }) {
             >
               <StandingsIcon />
               <span className="nav-label">Standings</span>
-            </NavLink>
-            <NavLink
-              to="/about"
-              title="How Bidding Works"
-              aria-label="How Bidding Works"
-              className={({ isActive }: NavLinkRenderProps) =>
-                isActive ? "nav-icon active" : "nav-icon"
-              }
-            >
-              <HowItWorksIcon />
-              <span className="nav-label">How Bidding Works</span>
             </NavLink>
             {me ? <MeChip /> : <GoogleButton />}
           </nav>
@@ -152,17 +144,6 @@ function StandingsIcon() {
       <path d="M17 5.5h2.7v1.8a3 3 0 0 1-2.9 3" />
       <path d="M12 13v3.5" />
       <path d="M8.7 19.5h6.6l-.9-3H9.6z" />
-    </svg>
-  );
-}
-
-/** How Bidding Works — a question mark in a circle. */
-function HowItWorksIcon() {
-  return (
-    <svg {...iconProps}>
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M9.6 9.4a2.4 2.4 0 1 1 3.3 2.2c-.8.35-1 .8-1 1.6" />
-      <path d="M12 16.4h.01" />
     </svg>
   );
 }
