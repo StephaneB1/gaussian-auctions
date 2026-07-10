@@ -1966,6 +1966,74 @@ main {
   }
 }
 
+/* history tickets — the fixed 120/130px stubs crush the middle column on phones,
+   clipping titles to an ellipsis ("Por…"). Shrink the stubs, let the title wrap
+   to two lines, and break long winner names so they can't cross the seam. The
+   notch holes are re-anchored to the new stub / price widths. */
+@media (max-width: 560px) {
+  .hist-item {
+    --notch-x1: 84px;
+    --notch-x2: calc(100% - 92px);
+  }
+  .hist-item .hist-stub {
+    width: 84px;
+    padding: 12px 8px;
+  }
+  .hist-item .hist-thumb {
+    width: 60px;
+    height: 60px;
+  }
+  .hist-item .em {
+    font-size: 34px;
+  }
+  .hist-item .body {
+    padding: 13px 12px;
+  }
+  .hist-item .t {
+    white-space: normal;
+    font-size: 17px;
+    line-height: 1.18;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .hist-item .m {
+    font-size: 10px;
+    letter-spacing: 0.05em;
+    overflow-wrap: anywhere;
+  }
+  .hist-item .price {
+    width: 92px;
+    padding: 13px 8px;
+  }
+  .hist-item .price .pv {
+    font-size: 16px;
+  }
+  .hist-item .price .v {
+    font-size: 9px;
+  }
+}
+
+/* winner plaque — on phones the right-aligned "CLOSEST TO THE CROWD" label
+   squeezes the winner's name to an ellipsis. Wrap the label onto its own line
+   below the winner and let the name show in full. */
+@media (max-width: 560px) {
+  .winner-plaque {
+    flex-wrap: wrap;
+  }
+  .wp-name {
+    white-space: normal;
+  }
+  .wp-label {
+    order: 3;
+    width: 100%;
+    text-align: left;
+    padding-left: 38px; /* clear the medal so it lines up under the name */
+    margin-top: 2px;
+  }
+}
+
 *:focus-visible {
   outline: 2px solid var(--gold);
   outline-offset: 2px;

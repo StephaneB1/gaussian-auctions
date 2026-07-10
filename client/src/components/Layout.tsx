@@ -102,7 +102,7 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
       </footer>
 
-      <a className="corner-badge" href={config?.slateUrl ?? "#"} target="_blank" rel="noreferrer">
+      <a className="corner-badge" href={config?.slateUrl ?? "#"} target="_blank" rel="noopener">
         <span className="dot">●</span> Built by Steph
       </a>
 
