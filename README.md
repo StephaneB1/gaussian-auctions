@@ -127,12 +127,14 @@ guessed. See [`content/README.md`](content/README.md).
 
 ## Deployment
 
-Full one-time AWS setup (ECR, DynamoDB, App Runner, IAM, custom domain, GitHub
-secrets) is in [`infra/setup.md`](infra/setup.md). After that:
+Full one-time AWS setup (ECR, DynamoDB, S3 content bucket, Lightsail container
+service, IAM, custom domain, GitHub secrets) is in
+[`infra/setup.md`](infra/setup.md). After that:
 
 1. Push to `main`. CI typechecks + tests, builds the image, pushes `:latest` and
    `:<sha>` to ECR.
-2. App Runner auto-deploys the new `:latest`.
+2. The same workflow refreshes the Lightsail deployment, which pulls the new
+   `:latest`.
 
 The image is a multi-stage `node:22-alpine` build; the server is a single esbuild
 bundle, so the runtime image carries no `node_modules` and stays well under 200 MB.

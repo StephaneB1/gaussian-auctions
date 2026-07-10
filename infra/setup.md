@@ -80,31 +80,18 @@ aws s3 cp content/lots/ "s3://$CONTENT_BUCKET/lots/" --recursive
 
 Add more lots later with `npm run sync` + `aws s3 cp` (see README → Adding lots).
 
-## 3. IAM roles for App Runner
+## 3. Runtime credentials for the app
 
-### 3a. ECR access role (lets App Runner pull the image)
+> **History:** this app originally targeted AWS App Runner (IAM instance role,
+> no static keys). App Runner **closed to new customers on 2026-04-30**, so
+> production now runs on a **Lightsail container service**. Lightsail containers
+> cannot assume IAM roles, so the app authenticates with the access keys of a
+> least-privilege IAM **user** instead, injected as env vars.
 
-```bash
-aws iam create-role --role-name "${APP}-ecr-access" \
-  --assume-role-policy-document '{
-    "Version":"2012-10-17",
-    "Statement":[{"Effect":"Allow",
-      "Principal":{"Service":"build.apprunner.amazonaws.com"},
-      "Action":"sts:AssumeRole"}]}'
-
-aws iam attach-role-policy --role-name "${APP}-ecr-access" \
-  --policy-arn arn:aws:iam::aws:policy/service-role/AWSAppRunnerServicePolicyForECRAccess
-```
-
-### 3b. Instance role (the running task's permissions — DynamoDB on THIS table only)
+Create the app user with DynamoDB access on THIS table only:
 
 ```bash
-aws iam create-role --role-name "${APP}-instance" \
-  --assume-role-policy-document '{
-    "Version":"2012-10-17",
-    "Statement":[{"Effect":"Allow",
-      "Principal":{"Service":"tasks.apprunner.amazonaws.com"},
-      "Action":"sts:AssumeRole"}]}'
+aws iam create-user --user-name "${APP}-app"
 
 cat > /tmp/ddb-policy.json <<JSON
 {
@@ -125,7 +112,7 @@ cat > /tmp/ddb-policy.json <<JSON
 }
 JSON
 
-aws iam put-role-policy --role-name "${APP}-instance" \
+aws iam put-user-policy --user-name "${APP}-app" \
   --policy-name ddb-crud --policy-document file:///tmp/ddb-policy.json
 
 # Read-only access to the lot images (the server streams them at /lots/<file>).
@@ -140,110 +127,165 @@ cat > /tmp/s3-policy.json <<JSON
 }
 JSON
 
-aws iam put-role-policy --role-name "${APP}-instance" \
+aws iam put-user-policy --user-name "${APP}-app" \
   --policy-name content-read --policy-document file:///tmp/s3-policy.json
+
+# Access keys — these go into the Lightsail container env (step 4), nowhere else.
+aws iam create-access-key --user-name "${APP}-app"
 ```
 
-## 4. App Runner service
+## 4. Lightsail container service
 
-Push an image first (locally or via CI) so `:latest` exists, then create the
-service. `MinSize=MaxSize=1` keeps in-memory rate limiting and the lazy rollover
-single-instance-safe.
+`scale 1` keeps in-memory rate limiting and the lazy rollover
+single-instance-safe; `micro` (0.25 vCPU / 512 MB) matches the app's needs.
+
+```bash
+export LS_SERVICE=gaussian-auctions   # Lightsail service names are tight — keep it short
+
+aws lightsail create-container-service \
+  --service-name "$LS_SERVICE" --power micro --scale 1
+
+# Let Lightsail pull from the private ECR repo: activate its puller role...
+aws lightsail update-container-service --service-name "$LS_SERVICE" \
+  --private-registry-access ecrImagePullerRole={isActive=true}
+
+# ...and grant that role on the repo (principalArn comes from the command above).
+PULLER_ARN=$(aws lightsail get-container-services --service-name "$LS_SERVICE" \
+  --query "containerServices[0].privateRegistryAccess.ecrImagePullerRole.principalArn" --output text)
+
+cat > /tmp/ecr-repo-policy.json <<JSON
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Sid": "AllowLightsailPull",
+    "Effect": "Allow",
+    "Principal": {"AWS": "${PULLER_ARN}"},
+    "Action": ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"]
+  }]
+}
+JSON
+
+aws ecr set-repository-policy --repository-name "$ECR" \
+  --policy-text file:///tmp/ecr-repo-policy.json
+```
+
+### First deployment
 
 > Filling the `REPLACE_ME` env values below: get `GOOGLE_CLIENT_ID` by following
 > **Google sign-in setup** in the [README](../README.md#google-sign-in-setup);
 > generate `SESSION_SECRET` / `ROLLOVER_SECRET` / `IP_SALT` as long random strings
-> (e.g. `openssl rand -hex 32`); set `PUBLIC_URL` to your domain.
+> (e.g. `openssl rand -hex 32`); the `AWS_*` keys are the `${APP}-app` user's
+> (step 3); set `PUBLIC_URL` to your domain.
 
 ```bash
-cat > /tmp/apprunner.json <<JSON
+cat > /tmp/deployment.json <<JSON
 {
-  "ServiceName": "${APP}",
-  "SourceConfiguration": {
-    "AutoDeploymentsEnabled": true,
-    "AuthenticationConfiguration": {
-      "AccessRoleArn": "arn:aws:iam::${ACCOUNT_ID}:role/${APP}-ecr-access"
-    },
-    "ImageRepository": {
-      "ImageRepositoryType": "ECR",
-      "ImageIdentifier": "${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/${ECR}:latest",
-      "ImageConfiguration": {
-        "Port": "8090",
-        "RuntimeEnvironmentVariables": {
-          "TABLE_NAME": "${TABLE}",
-          "AWS_REGION": "${AWS_REGION}",
-          "CONTENT_BUCKET": "${CONTENT_BUCKET}",
-          "GOOGLE_CLIENT_ID": "REPLACE_ME.apps.googleusercontent.com",
-          "SESSION_SECRET": "REPLACE_WITH_LONG_RANDOM",
-          "ROLLOVER_SECRET": "REPLACE_WITH_RANDOM",
-          "IP_SALT": "REPLACE_WITH_RANDOM",
-          "CURRENCY_SYMBOL": "$",
-          "BRAND_NAME": "The Neptunian Gaussian Auctions",
-          "SHARE_TAG": "TNGA",
-          "PUBLIC_URL": "https://REPLACE_WITH_YOUR_DOMAIN",
-          "SLATE_URL": "https://slatesource.com/s/neptunian-gaussian-auctions",
-          "NODE_ENV": "production"
-        }
+  "serviceName": "${LS_SERVICE}",
+  "containers": {
+    "app": {
+      "image": "${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/${ECR}:latest",
+      "ports": {"8090": "HTTP"},
+      "environment": {
+        "TABLE_NAME": "${TABLE}",
+        "AWS_REGION": "${AWS_REGION}",
+        "AWS_ACCESS_KEY_ID": "REPLACE_WITH_APP_USER_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY": "REPLACE_WITH_APP_USER_SECRET",
+        "CONTENT_BUCKET": "${CONTENT_BUCKET}",
+        "GOOGLE_CLIENT_ID": "REPLACE_ME.apps.googleusercontent.com",
+        "SESSION_SECRET": "REPLACE_WITH_LONG_RANDOM",
+        "ROLLOVER_SECRET": "REPLACE_WITH_RANDOM",
+        "IP_SALT": "REPLACE_WITH_RANDOM",
+        "CURRENCY_SYMBOL": "$",
+        "BRAND_NAME": "The Neptunian Gaussian Auctions",
+        "SHARE_TAG": "TNGA",
+        "PUBLIC_URL": "https://REPLACE_WITH_YOUR_DOMAIN",
+        "SLATE_URL": "https://slatesource.com/s/neptunian-gaussian-auctions",
+        "NODE_ENV": "production"
       }
     }
   },
-  "InstanceConfiguration": {
-    "Cpu": "0.25 vCPU",
-    "Memory": "0.5 GB",
-    "InstanceRoleArn": "arn:aws:iam::${ACCOUNT_ID}:role/${APP}-instance"
-  },
-  "HealthCheckConfiguration": {
-    "Protocol": "HTTP",
-    "Path": "/healthz",
-    "Interval": 10,
-    "Timeout": 5,
-    "HealthyThreshold": 1,
-    "UnhealthyThreshold": 5
+  "publicEndpoint": {
+    "containerName": "app",
+    "containerPort": 8090,
+    "healthCheck": {
+      "path": "/healthz",
+      "intervalSeconds": 10,
+      "timeoutSeconds": 5,
+      "healthyThreshold": 2,
+      "unhealthyThreshold": 5,
+      "successCodes": "200"
+    }
   }
 }
 JSON
 
-aws apprunner create-service --cli-input-json file:///tmp/apprunner.json --region "$AWS_REGION"
+aws lightsail create-container-service-deployment --cli-input-json file:///tmp/deployment.json
 ```
 
-> App Runner enforces min/max instances via **auto scaling configurations**. The
-> default config already effectively runs one instance for this traffic; to pin
-> it hard, create a config with `MinSize=1 MaxSize=1` and pass its ARN as
-> `AutoScalingConfigurationArn` in the service. For a hobby game the default is
-> fine — cost stays flat because there's ~no concurrency.
+Later deploys don't repeat this: CI re-creates the current deployment spec after
+each image push (see `.github/workflows/deploy.yml`), so the env lives only in
+Lightsail. To *change* an env var, edit `/tmp/deployment.json` and re-run the
+command above.
 
-Grab the service URL:
+Grab the service URL (default domain):
 
 ```bash
-aws apprunner list-services --region "$AWS_REGION" \
-  --query "ServiceSummaryList[?ServiceName=='${APP}'].ServiceUrl" --output text
+aws lightsail get-container-services --service-name "$LS_SERVICE" \
+  --query "containerServices[0].url" --output text
 ```
 
 ## 5. Custom domain
 
-```bash
-export SERVICE_ARN=$(aws apprunner list-services --region "$AWS_REGION" \
-  --query "ServiceSummaryList[?ServiceName=='${APP}'].ServiceArn" --output text)
+Lightsail terminates TLS with its own managed certificate:
 
-aws apprunner associate-custom-domain \
-  --service-arn "$SERVICE_ARN" \
-  --domain-name "auctions.example.com" \
-  --region "$AWS_REGION"
+```bash
+aws lightsail create-certificate --certificate-name "${LS_SERVICE}-cert" \
+  --domain-name "example.com" --subject-alternative-names "www.example.com"
 ```
 
-The response lists **CertificateValidationRecords** (CNAMEs) plus the target to
-point your domain at. At your registrar / DNS host, add:
+The response (also `aws lightsail get-certificates --certificate-name ...`)
+lists DNS validation CNAMEs — add them to the domain's Route 53 hosted zone.
+Once the cert is ISSUED, attach it:
 
-- The certificate-validation CNAME records exactly as returned (for ACM).
-- A CNAME (or ALIAS/ANAME at the apex) from your domain to the App Runner
-  service URL returned above.
+```bash
+aws lightsail update-container-service --service-name "$LS_SERVICE" \
+  --public-domain-names "${LS_SERVICE}-cert=example.com,www.example.com"
+```
 
-Then set `PUBLIC_URL=https://auctions.example.com` in the service env and
-redeploy so share/OG URLs are absolute and correct.
+Point the domain at the service. The apex needs a Route 53 **alias A record**
+whose target hosted zone is Lightsail's per-region container-service zone
+(`Z06246771KYU0IRHI74W4` for us-east-1 — full table in the
+[Lightsail docs](https://docs.aws.amazon.com/lightsail/latest/userguide/amazon-lightsail-route-53-alias-record-for-container-service.html)):
+
+```bash
+LS_URL=$(aws lightsail get-container-services --service-name "$LS_SERVICE" \
+  --query "containerServices[0].url" --output text | sed -e 's|https://||' -e 's|/$||')
+
+cat > /tmp/dns.json <<JSON
+{
+  "Changes": [
+    {"Action": "UPSERT", "ResourceRecordSet": {
+      "Name": "example.com.", "Type": "A",
+      "AliasTarget": {"HostedZoneId": "Z06246771KYU0IRHI74W4",
+                      "DNSName": "${LS_URL}.", "EvaluateTargetHealth": true}}},
+    {"Action": "UPSERT", "ResourceRecordSet": {
+      "Name": "www.example.com.", "Type": "CNAME", "TTL": 300,
+      "ResourceRecords": [{"Value": "${LS_URL}"}]}}
+  ]
+}
+JSON
+
+aws route53 change-resource-record-sets \
+  --hosted-zone-id REPLACE_WITH_YOUR_ZONE_ID --change-batch file:///tmp/dns.json
+```
+
+`PUBLIC_URL` in the container env should be `https://example.com` so share/OG
+URLs are absolute and correct.
 
 ## 6. CI user + GitHub secrets
 
-Create a **CI-only** IAM user scoped to ECR push:
+Create a **CI-only** IAM user scoped to ECR push plus the Lightsail redeploy
+call the workflow makes after each push:
 
 ```bash
 aws iam create-user --user-name "${APP}-ci"
@@ -257,7 +299,11 @@ cat > /tmp/ci-ecr.json <<JSON
      "Action":["ecr:BatchCheckLayerAvailability","ecr:PutImage",
                "ecr:InitiateLayerUpload","ecr:UploadLayerPart",
                "ecr:CompleteLayerUpload","ecr:BatchGetImage"],
-     "Resource":"arn:aws:ecr:${AWS_REGION}:${ACCOUNT_ID}:repository/${ECR}"}
+     "Resource":"arn:aws:ecr:${AWS_REGION}:${ACCOUNT_ID}:repository/${ECR}"},
+    {"Effect":"Allow",
+     "Action":["lightsail:GetContainerServices",
+               "lightsail:CreateContainerServiceDeployment"],
+     "Resource":"arn:aws:lightsail:${AWS_REGION}:${ACCOUNT_ID}:ContainerService/*"}
   ]
 }
 JSON
@@ -275,7 +321,7 @@ Add these **repository secrets** in GitHub (Settings → Secrets and variables �
 | `AWS_ACCESS_KEY_ID` | from the `create-access-key` output |
 | `AWS_SECRET_ACCESS_KEY` | from the `create-access-key` output |
 | `APP_URL` | `https://auctions.example.com` (for the rollover ping) |
-| `ROLLOVER_SECRET` | same value you set in the App Runner env |
+| `ROLLOVER_SECRET` | same value you set in the Lightsail container env |
 
 If your ECR repo name or region differ from the defaults, update the `env:` block
 at the top of `.github/workflows/deploy.yml`.

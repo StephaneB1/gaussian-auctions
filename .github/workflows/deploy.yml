@@ -1,7 +1,7 @@
 name: deploy
 
-# On push to main: typecheck + test, build the image, push to ECR (:latest + :sha).
-# App Runner is configured to auto-deploy when a new :latest image lands.
+# On push to main: typecheck + test, build the image, push to ECR (:latest + :sha),
+# then refresh the Lightsail container service deployment so it pulls the new image.
 
 on:
   push:
@@ -11,6 +11,7 @@ on:
 env:
   AWS_REGION: us-east-1
   ECR_REPOSITORY: neptunian-gaussian-auctions
+  LIGHTSAIL_SERVICE: gaussian-auctions
 
 jobs:
   test:
@@ -52,4 +53,19 @@ jobs:
           docker build -t "$IMAGE:latest" -t "$IMAGE:${GITHUB_SHA}" .
           docker push "$IMAGE:latest"
           docker push "$IMAGE:${GITHUB_SHA}"
-          echo "Pushed $IMAGE:latest and :$GITHUB_SHA — App Runner will auto-deploy."
+
+      # Lightsail doesn't watch ECR, so re-create the current deployment spec
+      # verbatim — same env/endpoint, fresh :latest pull. The spec (which holds
+      # the runtime secrets) never leaves AWS; it's fetched and posted back.
+      - name: Deploy to Lightsail
+        run: |
+          aws lightsail get-container-services --service-name "$LIGHTSAIL_SERVICE" \
+            --query "containerServices[0].currentDeployment.{containers: containers, publicEndpoint: publicEndpoint}" \
+            --output json > /tmp/spec.json
+          if [ "$(jq -r '.containers' /tmp/spec.json)" = "null" ]; then
+            echo "No existing deployment — first deploy is done by hand (see infra/setup.md)."
+            exit 0
+          fi
+          jq '{serviceName: "'"$LIGHTSAIL_SERVICE"'"} + .' /tmp/spec.json > /tmp/deploy.json
+          aws lightsail create-container-service-deployment \
+            --cli-input-json file:///tmp/deploy.json --query "containerService.state" --output text
