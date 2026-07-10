@@ -78,6 +78,9 @@ export function mountStatic(app: Express): void {
     title: config.brandName,
     description: "One absurd item a day. Bid what you think the crowd thinks it's worth.",
     url: config.publicUrl,
+    // Static brand banner (client/public/og-banner.png → served at the root) so
+    // links unfurl with a large image card instead of a bare summary.
+    image: `${config.publicUrl}/og-banner.png`,
   };
 
   const lotHandler = async (req: Request<Record<string, string>>, res: Response) => {
@@ -90,7 +93,9 @@ export function mountStatic(app: Express): void {
           title: `${config.brandName} — Lot #${a.lotNumber}: ${a.item.title}`,
           description: a.item.description,
           url: `${config.publicUrl}/lot/${date}`,
-          image: a.item.imageUrl ? `${config.publicUrl}${a.item.imageUrl}` : undefined,
+          // The lot's own art once it's revealed; otherwise fall back to the
+          // brand banner so the share still carries a large image.
+          image: a.item.imageUrl ? `${config.publicUrl}${a.item.imageUrl}` : defaultOg.image,
         };
       }
     }
