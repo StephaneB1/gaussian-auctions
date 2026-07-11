@@ -8,6 +8,7 @@ import { createLotsRouter } from "./lots.js";
 import { rolloverMiddleware } from "./middleware/rollover.js";
 import { devRouter } from "./routes/dev.js";
 import { apiRouter, internalRouter } from "./routes/index.js";
+import { mountSitemap } from "./sitemap.js";
 import { mountStatic } from "./static.js";
 
 export function createApp(): Express {
@@ -37,6 +38,9 @@ export function createApp(): Express {
 
   // Lazy rollover runs before every API request so reads see the fresh auction.
   app.use("/api", rolloverMiddleware, apiRouter);
+
+  // Crawler files — must be registered before the SPA catch-all in mountStatic.
+  mountSitemap(app);
 
   // Static SPA + OG injection.
   mountStatic(app);

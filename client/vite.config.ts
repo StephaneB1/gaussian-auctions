@@ -17,6 +17,8 @@ export default defineConfig({
       "/internal": "http://localhost:8090",
       "/healthz": "http://localhost:8090",
       "/lots": "http://localhost:8090",
+      "/sitemap.xml": "http://localhost:8090",
+      "/robots.txt": "http://localhost:8090",
     },
   },
   build: {

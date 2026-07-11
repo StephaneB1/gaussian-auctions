@@ -1,5 +1,7 @@
 # The Neptunian Gaussian Auctions
 
+**Live at [neptunian-gaussian-auctions.com](https://neptunian-gaussian-auctions.com/).**
+
 One absurd item a day goes up for "auction." You submit a **sealed bid** — what you
 think it's worth. When the gavel falls at **12:00 UTC**, the **crowd price = the
 median of all eligible bids** is revealed, and you score points based on how close
