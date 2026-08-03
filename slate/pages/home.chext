@@ -1,0 +1,51 @@
+// The Neptunian Gaussian Auctions — slate home page.
+//
+// This folder is a Slatesource slate. It syncs from this repository on every
+// push to main: edit the chext below, push, and the published page follows.
+//
+// Format reference: https://slatesource.com/chips/chext
+
+:INFO [align:center]
+The Neptunian Gaussian Auctions
+One absurd item a day goes under the gavel. You bid what you think it is worth, \
+sealed, and nobody sees the number but you. Then the gavel falls and the crowd \
+price is revealed. The crowd price is the median.
+
+:LINK
+https://neptunian-gaussian-auctions.com
+Place a sealed bid
+
+:TIMELINE
+How one round works
+A lot opens at 12:00 UTC. You place a sealed bid and can change it as often as you like until close.
+The gavel falls. Every eligible bid is collected and the middle one, the median, becomes the crowd price.
+You score on the gap. Exactly right is 100 points, ten times off is nothing, and the three closest bids take a bonus.
+
+:IMAGE.half
+snowman_skeleton.webp
+|
+:IMAGE.half
+leash_trained_asteroid.webp
+
+:MOMENT
+lightning_bolt_bent.webp
+Lightning Bolt, Slightly Bent
+Lot 6 · 14 July 2026
+
+:INFO
+Why this exists
+The hard part is not working out what a leash-trained asteroid is worth. Nothing here \
+is worth anything. The currency is imaginary and nothing is ever shipped. The hard part \
+is guessing what everyone else will say it is worth, which is Keynes' beauty contest \
+with better props.
+
+The crowd price is the median rather than the average, on purpose. One person bidding \
+nine million for a jar of fog should not get to move the price for everyone else. The \
+gap between the mean and the median is the whole joke.
+
+:QUOTE [quotetype:PLAIN, subtitle:the fine print]
+The herons did not agree to be auctioned and are talking to their lawyers.
+
+:LINK
+https://github.com/StephaneB1/gaussian-auctions
+The source — Express, DynamoDB, one small container
